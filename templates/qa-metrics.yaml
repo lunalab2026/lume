@@ -1,0 +1,22 @@
+version: 1
+regeneration: 0
+cycle: null
+criteria:
+  total: 0
+  covered: 0
+scenarios:
+  total: 0
+  passed: 0
+  failed: 0
+  blocked: 0
+  not_run: 0
+findings:
+  defect: 0
+  suspicion: 0
+  blocker: 0
+  observation: 0
+pass_rate:
+  value: null
+  numerator: 0
+  denominator: 0
+  excluded_scenarios: 0

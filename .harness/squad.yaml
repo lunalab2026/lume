@@ -1,0 +1,33 @@
+version: 1
+orchestration: provider_neutral
+default_mode: autonomous_with_guardrails
+
+state_ownership:
+  coordinator:
+    - ".specs/features/*/feature.yaml"
+    - ".specs/features/*/cycles/*/state.yaml"
+  reviewer: read_only
+
+roles:
+  - id: coordinator
+    purpose: "Gerenciar o ciclo completo, validar política, consolidar resultados e manter o estado."
+    parallel: false
+  - id: specification_analyst
+    purpose: "Derivar cenários rastreáveis, ambiguidades, riscos e cobertura dos inputs aprovados."
+    parallel: true
+  - id: automation_engineer
+    purpose: "Criar ou adaptar testes no runner escolhido sem acoplar o harness ao produto."
+    parallel: true
+  - id: execution_agent
+    purpose: "Executar comandos allowlisted e gravar evidências sanitizadas em uma run nova."
+    parallel: "only_independent_targets"
+  - id: independent_reviewer
+    purpose: "Revisar plano e evidências sem alterar artefatos nem executar ações."
+    parallel: true
+  - id: reporter
+    purpose: "Produzir relatório verificável e métricas sem ocultar falhas ou bloqueios."
+    parallel: false
+
+fallback:
+  when_subagents_unavailable: sequential_roles
+  never_claim_unperformed_delegation: true

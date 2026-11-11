@@ -1,0 +1,13 @@
+version: 1
+regeneration: 0
+cycle: null
+status: draft
+scope: []
+runs: []
+findings:
+  defect: []
+  suspicion: []
+  blocker: []
+  observation: []
+blockers: []
+next_steps: []

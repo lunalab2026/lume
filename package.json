@@ -1,0 +1,19 @@
+{
+  "name": "agnostic-quality-harness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A tool-agnostic, spec-driven quality engineering harness.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sdt": "node scripts/sdt.mjs",
+    "init": "node scripts/sdt.mjs init",
+    "test": "node --test",
+    "validate": "node scripts/sdt.mjs validate"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
+  }
+}

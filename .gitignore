@@ -1,0 +1,17 @@
+node_modules/
+# Local agent/session context; may contain personal information
+/MEMORIA.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+playwright-report/
+test-results/
+coverage/
+performance-reports/
+.DS_Store

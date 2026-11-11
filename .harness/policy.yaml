@@ -1,0 +1,29 @@
+version: 1
+mode: autonomous_with_guardrails
+
+autonomy:
+  planning: true
+  authoring: true
+  local_validation: true
+  execute_allowlisted_commands: true
+  require_batch_approval: false
+
+execution:
+  network_access: none
+  allowed_targets: []
+  allowed_commands: []
+  allow_data_mutation: false
+  allow_high_load: false
+  allow_production: false
+  timeout_seconds: 300
+  max_retries: 1
+
+human_approval_required_for:
+  - target_not_allowlisted
+  - production_access
+  - data_mutation
+  - destructive_or_irreversible_action
+  - high_load_or_stress_test
+  - missing_or_ambiguous_test_oracle
+  - credentials_or_secrets_required
+  - execution_limit_exceeded
