@@ -10,6 +10,7 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const FEATURES_DIR = path.join(ROOT, '.specs', 'features');
 const RUN_SCOPES = new Set(['baseline', 'correcao', 'expansao', 'ajuste', 'regressao']);
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RUN_ID_PATTERN = /^run-(\d{3,})$/;
 
 function fail(message) {
   console.error(`Erro: ${message}`);
@@ -187,10 +188,12 @@ async function createCycle(featureSlug, options) {
     }
   }
 
-  const sequence = cycles.reduce((max, id) => {
+  const latestCycle = cycles.reduce((latest, id) => {
     const match = id.match(/^cycle-(\d+)-/);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0) + 1;
+    const sequence = match ? Number(match[1]) : 0;
+    return sequence > latest.sequence ? { id, sequence } : latest;
+  }, { id: null, sequence: 0 });
+  const sequence = latestCycle.sequence + 1;
   const cycleSlug = options.slug ?? featureSlug;
   requireSlug(cycleSlug, 'slug do ciclo');
   const cycleId = `cycle-${String(sequence).padStart(3, '0')}-${cycleSlug}`;
@@ -207,7 +210,7 @@ async function createCycle(featureSlug, options) {
     goal: options.goal.trim(),
     status: 'created',
     created_at: new Date().toISOString(),
-    predecessor: cycles.at(-1) ?? null,
+    predecessor: latestCycle.id,
     scope: { declared_apps: [...(feature.apps ?? [])], effective_apps: [] },
     hypercontext: {
       inherited_open_findings: openFindings,
@@ -254,32 +257,86 @@ async function createCycle(featureSlug, options) {
   console.log(`Hipercontexto carregado: ${openFindings.length} achado(s) aberto(s).`);
 }
 
-async function findCycle(cycleId) {
-  for (const featureSlug of await featureDirectories()) {
-    const featureDir = path.join(FEATURES_DIR, featureSlug);
+async function findCycle(cycleId, featureSlug) {
+  requireSlug(cycleId, 'ID do ciclo');
+  if (featureSlug !== undefined) requireSlug(featureSlug, 'slug da feature');
+  const slugs = featureSlug === undefined ? await featureDirectories() : [featureSlug];
+  const matches = [];
+  for (const slug of slugs) {
+    const featureDir = path.join(FEATURES_DIR, slug);
     const cycleDir = path.join(featureDir, 'cycles', cycleId);
-    const statePath = path.join(cycleDir, 'state.yaml');
-    if (await exists(statePath)) return { featureSlug, featureDir, cycleDir, statePath, state: await readYaml(statePath) };
+    if (await exists(cycleDir)) matches.push({ featureSlug: slug, featureDir, cycleDir });
   }
-  throw new Error(`Ciclo não encontrado: ${cycleId}`);
+  if (matches.length === 0) {
+    const context = featureSlug === undefined ? '' : ` na feature "${featureSlug}"`;
+    throw new Error(`Ciclo não encontrado${context}: ${cycleId}`);
+  }
+  if (matches.length > 1) {
+    const candidates = matches.map((match) => match.featureSlug).join(', ');
+    throw new Error(`Ciclo "${cycleId}" ambíguo (${candidates}). Informe --feature <slug>.`);
+  }
+  const [match] = matches;
+  const statePath = path.join(match.cycleDir, 'state.yaml');
+  const state = await readYaml(statePath);
+  if (state?.id !== cycleId || state?.feature !== match.featureSlug) {
+    throw new Error(`${path.relative(ROOT, statePath)}: estado não corresponde ao ciclo ${cycleId} da feature ${match.featureSlug}.`);
+  }
+  return { ...match, statePath, state };
+}
+
+async function runHistoryProblems(cycleDir, cycleId, runs) {
+  if (!Array.isArray(runs)) {
+    return [`${path.relative(ROOT, path.join(cycleDir, 'state.yaml'))}: runs deve ser uma lista.`];
+  }
+  const problems = [];
+  const seen = new Set();
+  for (const [index, run] of runs.entries()) {
+    const id = run?.id;
+    const entry = `${path.relative(ROOT, path.join(cycleDir, 'state.yaml'))}: runs[${index}]`;
+    if (typeof id !== 'string' || !RUN_ID_PATTERN.test(id)) {
+      problems.push(`${entry}: ID de run inválido.`);
+      continue;
+    }
+    if (seen.has(id)) {
+      problems.push(`${entry}: ID de run duplicado: ${id}.`);
+      continue;
+    }
+    seen.add(id);
+    const statePath = path.join(cycleDir, 'execution', 'runs', id, 'state.yaml');
+    const relativeState = path.relative(ROOT, statePath);
+    try {
+      const state = await readYaml(statePath);
+      if (state?.id !== id || state?.cycle !== cycleId) {
+        problems.push(`${relativeState}: estado não corresponde à run ${id} do ciclo ${cycleId}.`);
+      }
+    } catch (error) {
+      const detail = error.code === 'ENOENT' ? 'estado da run registrada ausente.' : error.message;
+      problems.push(`${relativeState}: ${detail}`);
+    }
+  }
+  return problems;
 }
 
 async function createRun(cycleId, options) {
   const scope = options.scope;
   if (!RUN_SCOPES.has(scope)) throw new Error(`--scope deve ser um de: ${[...RUN_SCOPES].join(', ')}`);
-  const cycle = await findCycle(cycleId);
+  const cycle = await findCycle(cycleId, options.feature);
   if (['completed', 'cancelled'].includes(cycle.state.status)) {
     throw new Error(`Não é possível adicionar run ao ciclo ${cycle.state.status}.`);
   }
+  const problems = await runHistoryProblems(cycle.cycleDir, cycleId, cycle.state.runs);
+  if (problems.length) {
+    throw new Error(`Histórico de runs inconsistente. Restaure o histórico antes de criar outra run.\n${problems.join('\n')}`);
+  }
   const runsDir = path.join(cycle.cycleDir, 'execution', 'runs');
   await mkdir(runsDir, { recursive: true });
-  const entries = await readdir(runsDir, { withFileTypes: true });
-  const runNumbers = entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name.match(/^run-(\d{3,})$/)?.[1])
-    .filter(Boolean)
-    .map(Number);
-  const number = Math.max(0, ...runNumbers) + 1;
+  const diskEntries = await readdir(runsDir);
+  const indexedIds = cycle.state.runs.map((run) => run.id);
+  const highestNumber = [...diskEntries, ...indexedIds].reduce((max, id) => {
+    const match = id.match(RUN_ID_PATTERN);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  const number = highestNumber + 1;
   const runId = `run-${String(number).padStart(3, '0')}`;
   const runDir = path.join(runsDir, runId);
   await mkdir(runDir, { recursive: false });
@@ -306,7 +363,7 @@ async function createRun(cycleId, options) {
       summaryTemplate.replaceAll('{{RUN_ID}}', runId).replaceAll('{{SCOPE}}', scope),
       { flag: 'wx' },
     );
-    cycle.state.runs = [...(cycle.state.runs ?? []), { id: runId, scope, status: 'created' }];
+    cycle.state.runs.push({ id: runId, scope, status: 'created' });
     cycle.state.status = 'in_progress';
     await writeYaml(cycle.statePath, cycle.state);
     const featureFile = path.join(cycle.featureDir, 'feature.yaml');
@@ -407,7 +464,7 @@ async function validateWorkspace() {
         const state = await readYaml(statePath);
         if (state.id !== cycleId) problems.push(`${path.relative(ROOT, statePath)}: id não corresponde à pasta.`);
         if (state.feature !== slug) problems.push(`${path.relative(ROOT, statePath)}: feature não corresponde à pasta pai.`);
-        if (!Array.isArray(state.runs)) problems.push(`${path.relative(ROOT, statePath)}: runs deve ser uma lista.`);
+        problems.push(...await runHistoryProblems(path.dirname(statePath), cycleId, state.runs));
       }
       if (feature.active_cycle && !(await exists(path.join(featurePath, 'cycles', feature.active_cycle, 'state.yaml')))) {
         problems.push(`${path.relative(ROOT, featureFile)}: active_cycle aponta para um ciclo inexistente.`);
@@ -434,7 +491,7 @@ Comandos:
   feature list
   feature status --feature <slug>
   cycle create <feature> --goal <objetivo> [--slug <slug>]
-  run create <cycle-id> --scope <baseline|correcao|expansao|ajuste|regressao>
+  run create <cycle-id> --scope <baseline|correcao|expansao|ajuste|regressao> [--feature <slug>]
   status --feature <slug>
   validate
   help

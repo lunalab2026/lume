@@ -127,6 +127,8 @@ Cada run tem número crescente e escopo obrigatório:
 
 `baseline` (primeira execução), `correcao` (cenários após correção), `expansao` (cenários novos), `ajuste` (revalidação pontual), `regressao` (suite após mudança externa). Nunca renumere, apague ou reutilize run existente. Registre cenários, massas, ambiente não sensível, runner/versão, horários, resultado, evidência e causas de bloqueio.
 
+Na CLI, use `run create <cycle-id> --scope <escopo> --feature <slug>` quando o ID do ciclo aparecer em várias features. Se o estado de uma run registrada estiver ausente ou inconsistente, restaure o histórico antes de criar outra run no ciclo.
+
 ### `status`
 
 Mostre hipercontexto e ciclo ativo, progresso do objetivo, contagens por cenário e tarefa, runs, bloqueios, achados por categoria e última atualização. Não agregue SUSPEITAS como defeitos.
