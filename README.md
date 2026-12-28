@@ -42,6 +42,8 @@ npm run sdt -- status --feature checkout
 
 O comando `cycle create` carrega no estado do ciclo os achados abertos, contratos, massas e aprendizados registrados na feature. Slugs são imutáveis e comandos de criação não sobrescrevem dados existentes.
 
+Se o mesmo ID de ciclo existir em mais de uma feature, indique o destino com `npm run sdt -- run create <cycle-id> --scope baseline --feature <slug>`. Quando `validate` apontar uma run registrada sem estado ou com estado incompatível, restaure o histórico indicado antes de criar outra run no ciclo.
+
 Use `npm run sdt -- help` para ver os comandos e opções. A CLI cria e valida estrutura/metadados; **não** inventa critérios de aceite, não executa testes e não acessa serviços externos.
 
 ## Fluxo de QA

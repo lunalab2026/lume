@@ -1,0 +1,4 @@
+interface:
+  display_name: "Especialista em Qualidade de Software"
+  short_description: "Testes, evals de agentes e evidência de release"
+  default_prompt: "Use $quality-specialist para transformar minha necessidade de qualidade em testes executáveis e evidências verificáveis."
